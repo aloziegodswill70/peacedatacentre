@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local backups
+*.backup-*
+
+# Generated Prisma client (regenerated during deployment)
+/src/generated/prisma/
