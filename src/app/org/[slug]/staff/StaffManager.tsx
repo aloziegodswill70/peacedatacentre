@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 type StaffMember = {
@@ -16,6 +16,12 @@ type StaffMember = {
     submissionCount: number;
     clientsWorkedOn: number;
   };
+  assignedClients: {
+    id: string;
+    name: string;
+    clientReference: string;
+    status: string;
+  }[];
 };
 
 type StaffInvitation = {
@@ -57,6 +63,10 @@ export default function StaffManager({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [actionId, setActionId] = useState("");
+  const [invitationActionId, setInvitationActionId] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [roleFilter, setRoleFilter] = useState("ALL");
 
   const apiUrl = `/api/org/${encodeURIComponent(slug)}/staff`;
 
@@ -228,6 +238,87 @@ export default function StaffManager({
     }
   }
 
+  async function handleResendInvitation(invitation: StaffInvitation) {
+    setError("");
+    setSuccess("");
+    setInvitationActionId(invitation.id);
+
+    try {
+      const response = await fetch(apiUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          invitationId: invitation.id,
+          action: "RESEND",
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || result.error || "Unable to resend this invitation.");
+      }
+
+      if (typeof result.invitationUrl === "string") {
+        setInvitationUrl(result.invitationUrl);
+        setInvitedEmail(invitation.email);
+        setShowInvite(true);
+      }
+
+      setSuccess(`A new invitation link has been generated for ${invitation.email}.`);
+      await loadStaff();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to resend this invitation.",
+      );
+    } finally {
+      setInvitationActionId("");
+    }
+  }
+
+  async function handleCancelInvitation(invitation: StaffInvitation) {
+    const confirmed = window.confirm(
+      `Cancel the invitation for ${invitation.email}? Its invitation link will stop working.`,
+    );
+
+    if (!confirmed) return;
+
+    setError("");
+    setSuccess("");
+    setInvitationActionId(invitation.id);
+
+    try {
+      const response = await fetch(apiUrl, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitationId: invitation.id }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || result.error || "Unable to cancel this invitation.");
+      }
+
+      if (invitedEmail.toLowerCase() === invitation.email.toLowerCase()) {
+        setInvitationUrl("");
+        setInvitedEmail("");
+      }
+
+      setSuccess(`The invitation for ${invitation.email} has been cancelled.`);
+      await loadStaff();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to cancel this invitation.",
+      );
+    } finally {
+      setInvitationActionId("");
+    }
+  }
   async function copyInvitationLink() {
     try {
       await navigator.clipboard.writeText(invitationUrl);
@@ -245,6 +336,26 @@ export default function StaffManager({
     suspendedMembers: 0,
     pendingInvitations: 0,
   };
+
+  const filteredMembers = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+
+    return (data?.members ?? []).filter((member) => {
+      const matchesSearch =
+        !query ||
+        (member.name || "").toLowerCase().includes(query) ||
+        member.email.toLowerCase().includes(query) ||
+        member.role.toLowerCase().includes(query);
+
+      const matchesStatus =
+        statusFilter === "ALL" || member.status === statusFilter;
+
+      const matchesRole =
+        roleFilter === "ALL" || member.role === roleFilter;
+
+      return matchesSearch && matchesStatus && matchesRole;
+    });
+  }, [data, searchTerm, statusFilter, roleFilter]);
 
   return (
     <>
@@ -299,8 +410,8 @@ export default function StaffManager({
             Invite a staff member
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Enter the staff member's email address. They will receive a
-            secure invitation link that expires after seven days.
+            Generate a secure invitation link to share with them.
+            It expires after seven days.
           </p>
 
           <form
@@ -419,18 +530,57 @@ export default function StaffManager({
           </button>
         </div>
 
+        <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search name, email or role..."
+            aria-label="Search staff members"
+            className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+          />
+
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter staff by status"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600"
+          >
+            <option value="ALL">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="INVITED">Invited</option>
+          </select>
+
+          <select
+            value={roleFilter}
+            onChange={(event) => setRoleFilter(event.target.value)}
+            aria-label="Filter staff by role"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600"
+          >
+            <option value="ALL">All roles</option>
+            <option value="STAFF">Staff</option>
+            <option value="MANAGER">Managers</option>
+            <option value="ADMIN">Administrators</option>
+            <option value="OWNER">Owners</option>
+          </select>
+        </div>
+
         {loading ? (
           <div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center text-sm text-slate-500">
             Loading organization members...
           </div>
-        ) : !data || data.members.length === 0 ? (
+        ) : !data || filteredMembers.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
             <h3 className="text-lg font-bold text-slate-900">
-              No organization members found
+              {data && data.members.length > 0
+                ? "No matching staff members"
+                : "No organization members found"}
             </h3>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-              Organization memberships will appear here when accounts
-              join this organization.
+              {data && data.members.length > 0
+                ? "Try changing your search or filters."
+                : "Organization memberships will appear here when accounts join this organization."}
             </p>
           </div>
         ) : (
@@ -440,12 +590,12 @@ export default function StaffManager({
               <div className="col-span-2">Role</div>
               <div className="col-span-2">Status</div>
               <div className="col-span-2">Submissions</div>
-              <div className="col-span-1">Clients</div>
+              <div className="col-span-1">Assigned</div>
               <div className="col-span-2">Actions</div>
             </div>
 
             <div className="divide-y divide-slate-100">
-              {data.members.map((member) => {
+              {filteredMembers.map((member) => {
                 const isStaff = member.role === "STAFF";
                 const busy = actionId === member.id;
 
@@ -494,9 +644,37 @@ export default function StaffManager({
 
                     <div className="text-sm text-slate-600 lg:col-span-1">
                       <span className="font-semibold lg:hidden">
-                        Clients:{" "}
+                        Assigned clients:{" "}
                       </span>
-                      {member.activity.clientsWorkedOn}
+
+                      <p className="font-semibold text-slate-900">
+                        {member.assignedClients.length}
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Worked on {member.activity.clientsWorkedOn}
+                      </p>
+
+                      {member.assignedClients.length > 0 && (
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-xs font-semibold text-blue-700 hover:text-blue-900">
+                            View clients
+                          </summary>
+
+                          <div className="mt-2 max-h-40 space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
+                            {member.assignedClients.map((client) => (
+                              <div key={client.id} className="text-xs">
+                                <p className="font-semibold text-slate-800">
+                                  {client.name}
+                                </p>
+                                <p className="text-slate-500">
+                                  {client.clientReference} · {client.status}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap gap-2 lg:col-span-2">
@@ -587,15 +765,35 @@ export default function StaffManager({
                     </p>
                   </div>
 
-                  <span
-                    className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-semibold ${
-                      invitation.status === "PENDING"
-                        ? "bg-amber-50 text-amber-700"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {invitation.status}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                        invitation.status === "PENDING"
+                          ? "bg-amber-50 text-amber-700"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {invitation.status}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(invitationActionId)}
+                      onClick={() => void handleResendInvitation(invitation)}
+                      className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                    >
+                      {invitationActionId === invitation.id ? "Working..." : "Resend"}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(invitationActionId)}
+                      onClick={() => void handleCancelInvitation(invitation)}
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>
@@ -609,3 +807,5 @@ export default function StaffManager({
     </>
   );
 }
+
+

@@ -16,6 +16,7 @@ type Submission = {
   id: string;
   formId: string;
   status: "DRAFT" | "SUBMITTED" | "REVIEWED";
+  canEdit: boolean;
   updatedAt: string;
   submittedAt: string | null;
   form: {
@@ -242,13 +243,18 @@ export default function ClientFormsWorkspace({ slug, clientId }: Props) {
                         Version {submission.formVersion.version} · Updated{" "}
                         {new Date(submission.updatedAt).toLocaleString()}
                       </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {submission.submittedBy?.name || submission.submittedBy?.email
+                          ? `Saved by ${submission.submittedBy.name || submission.submittedBy.email}`
+                          : "Creator information unavailable"}
+                      </p>
                     </div>
 
                     <a
                       href={submissionUrl(submission.id)}
                       className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50"
                     >
-                      Continue draft
+                      {submission.canEdit ? "Continue draft" : "View draft"}
                     </a>
                   </div>
                 ))}

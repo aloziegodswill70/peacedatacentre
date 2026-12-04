@@ -268,14 +268,7 @@ async function getSubmissionAccess(
       id: submissionId,
       organizationId,
       clientId: client.id,
-      ...(!isManager
-        ? {
-            OR: [
-              { submittedById: user.id },
-              { status: { not: "DRAFT" as const } },
-            ],
-          }
-        : {}),
+
     },
     select: {
       id: true,
@@ -352,6 +345,9 @@ export async function GET(
       client: access.client,
       submission: access.submission,
       definition: access.submission.formVersion.definition,
+      canEdit:
+        access.isManager ||
+        access.submission.submittedById === access.user.id,
     });
   } catch (error) {
     console.error("Load form submission error:", error);

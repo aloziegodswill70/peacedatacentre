@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { hashPassword, createSession } from "@/lib/auth";
+import {
+  createSession,
+  getCurrentUser,
+  hashPassword,
+} from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 function response(
   data: Record<string, unknown>,
-  status = 200
+  status = 200,
 ) {
   return NextResponse.json(data, {
     status,
@@ -48,11 +52,21 @@ export async function GET(request: Request) {
       }, 410);
     }
 
+    const [existingUser, currentUser] = await Promise.all([
+      prisma.user.findUnique({
+        where: { email: invitation.email },
+        select: { id: true },
+      }),
+      getCurrentUser(),
+    ]);
+
     return response({
       valid: true,
       email: invitation.email,
       organizationName: invitation.organization.name,
       expiresAt: invitation.expiresAt.toISOString(),
+      accountExists: Boolean(existingUser),
+      signedInEmail: currentUser?.email ?? null,
     });
   } catch (error) {
     console.error("Invitation verification failed:", error);
@@ -62,6 +76,7 @@ export async function GET(request: Request) {
     }, 500);
   }
 }
+
 export async function POST(request: Request) {
   try {
     let body: unknown;
@@ -77,32 +92,47 @@ export async function POST(request: Request) {
     }
 
     const payload = body as Record<string, unknown>;
-
-    const token = typeof payload.token === "string" ? payload.token.trim() : "";
-    const name = typeof payload.name === "string" ? payload.name.trim() : "";
-    const password = typeof payload.password === "string" ? payload.password : "";
+    const token =
+      typeof payload.token === "string" ? payload.token.trim() : "";
+    const name =
+      typeof payload.name === "string" ? payload.name.trim() : "";
+    const password =
+      typeof payload.password === "string" ? payload.password : "";
 
     if (!/^[a-f0-9]{64}$/i.test(token)) {
       return response({ error: "This invitation link is invalid." }, 400);
     }
 
-    if (name.length < 2 || name.length > 120) {
-      return response({ error: "Your name must contain 2–120 characters." }, 400);
-    }
+    const currentUser = await getCurrentUser();
 
-    if (password.length < 12 || password.length > 128) {
-      return response({ error: "Your password must contain 12–128 characters." }, 400);
+    if (!currentUser) {
+      if (name.length < 2 || name.length > 120) {
+        return response(
+          { error: "Your name must contain 2–120 characters." },
+          400,
+        );
+      }
+
+      if (password.length < 12 || password.length > 128) {
+        return response(
+          { error: "Your password must contain 12–128 characters." },
+          400,
+        );
+      }
     }
 
     const tokenHash = createHash("sha256").update(token).digest("hex");
-    const passwordHash = await hashPassword(password);
+    const passwordHash = currentUser ? null : await hashPassword(password);
 
-    const userId = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const invitation = await tx.organizationInvitation.findFirst({
         where: {
           tokenHash,
           acceptedAt: null,
           expiresAt: { gt: new Date() },
+          organization: {
+            status: "ACTIVE",
+          },
         },
         select: {
           id: true,
@@ -116,13 +146,51 @@ export async function POST(request: Request) {
         throw new Error("INVITATION_INVALID");
       }
 
-      const existingUser = await tx.user.findUnique({
-        where: { email: invitation.email },
-        select: { id: true },
-      });
+      let userId: string;
+      let createdAccount = false;
 
-      if (existingUser) {
-        throw new Error("ACCOUNT_ALREADY_EXISTS");
+      if (currentUser) {
+        if (
+          currentUser.email.trim().toLowerCase() !==
+          invitation.email.trim().toLowerCase()
+        ) {
+          throw new Error("INVITATION_EMAIL_MISMATCH");
+        }
+
+        const existingMembership = await tx.membership.findFirst({
+          where: {
+            userId: currentUser.id,
+            organizationId: invitation.organizationId,
+          },
+          select: { id: true },
+        });
+
+        if (existingMembership) {
+          throw new Error("ALREADY_ORGANIZATION_MEMBER");
+        }
+
+        userId = currentUser.id;
+      } else {
+        const existingUser = await tx.user.findUnique({
+          where: { email: invitation.email },
+          select: { id: true },
+        });
+
+        if (existingUser) {
+          throw new Error("ACCOUNT_ALREADY_EXISTS");
+        }
+
+        const user = await tx.user.create({
+          data: {
+            name,
+            email: invitation.email,
+            passwordHash: passwordHash!,
+          },
+          select: { id: true },
+        });
+
+        userId = user.id;
+        createdAccount = true;
       }
 
       const claimed = await tx.organizationInvitation.updateMany({
@@ -140,34 +208,29 @@ export async function POST(request: Request) {
         throw new Error("INVITATION_INVALID");
       }
 
-      const user = await tx.user.create({
-        data: {
-          name,
-          email: invitation.email,
-          passwordHash,
-        },
-        select: { id: true },
-      });
-
       await tx.membership.create({
         data: {
-          userId: user.id,
+          userId,
           organizationId: invitation.organizationId,
           role: invitation.role,
           status: "ACTIVE",
         },
       });
 
-      return user.id;
+      return { userId, createdAccount };
     });
 
-    await createSession(userId);
+    if (result.createdAccount) {
+      await createSession(result.userId);
+    }
 
     return response({
       success: true,
-      message: "Your account has been created. Welcome to PeaceDataCenter.",
+      message: result.createdAccount
+        ? "Your account has been created and you have joined the organization."
+        : "You have successfully joined the organization.",
       redirectTo: "/organizations",
-    }, 201);
+    }, result.createdAccount ? 201 : 200);
   } catch (error) {
     if (error instanceof Error) {
       if (error.message === "INVITATION_INVALID") {
@@ -176,9 +239,21 @@ export async function POST(request: Request) {
         }, 410);
       }
 
+      if (error.message === "INVITATION_EMAIL_MISMATCH") {
+        return response({
+          error: "You are signed in with a different email address. Sign in with the email that received this invitation.",
+        }, 403);
+      }
+
+      if (error.message === "ALREADY_ORGANIZATION_MEMBER") {
+        return response({
+          error: "Your account is already a member of this organization.",
+        }, 409);
+      }
+
       if (error.message === "ACCOUNT_ALREADY_EXISTS") {
         return response({
-          error: "An account already exists for this email. Please sign in to accept an organization invitation.",
+          error: "An account already exists for this email. Please sign in to accept this invitation.",
         }, 409);
       }
 

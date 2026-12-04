@@ -135,7 +135,6 @@ export async function GET(
       where: {
         organizationId: access.organizationId,
         clientId: access.client.id,
-
         ...(!access.isManager
           ? {
               OR: [
@@ -163,6 +162,12 @@ export async function GET(
         sizeBytes: true,
         formSubmissionId: true,
         createdAt: true,
+        category: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
         uploadedBy: {
           select: {
             id: true,
@@ -223,6 +228,20 @@ export async function POST(
     const file = formData.get("file");
     const displayNameValue = formData.get("displayName");
     const submissionIdValue = formData.get("submissionId");
+    const categoryIdValue = formData.get("categoryId");
+
+    if (
+      categoryIdValue !== null &&
+      (typeof categoryIdValue !== "string" || !categoryIdValue.trim())
+    ) {
+      return NextResponse.json(
+        { message: "Invalid document category." },
+        { status: 400 }
+      );
+    }
+
+    const categoryId =
+      typeof categoryIdValue === "string" ? categoryIdValue.trim() || null : null;
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -279,14 +298,12 @@ export async function POST(
           id: submissionId,
           organizationId: access.organizationId,
           clientId: access.client.id,
-          ...(!access.isManager
-            ? {
-                OR: [
-                  { status: { not: "DRAFT" as const } },
-                  { submittedById: access.user.id },
-                ],
-              }
-            : {}),
+          ...(access.isManager
+            ? {}
+            : {
+                status: "DRAFT",
+                submittedById: access.user.id,
+              }),
         },
         select: {
           id: true,
@@ -297,6 +314,24 @@ export async function POST(
         return NextResponse.json(
           { message: "Form submission not found or you do not have access." },
           { status: 404 }
+        );
+      }
+    }
+
+    if (categoryId) {
+      const category = await prisma.documentCategory.findFirst({
+        where: {
+          id: categoryId,
+          organizationId: access.organizationId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+
+      if (!category) {
+        return NextResponse.json(
+          { message: "The selected category is unavailable." },
+          { status: 400 }
         );
       }
     }
@@ -359,6 +394,7 @@ export async function POST(
           sizeBytes: BigInt(buffer.length),
           checksum,
           formSubmissionId: submissionId,
+          categoryId,
         },
         select: {
           id: true,
@@ -368,6 +404,12 @@ export async function POST(
           sizeBytes: true,
           formSubmissionId: true,
           createdAt: true,
+          category: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
         },
       });
 
@@ -386,6 +428,7 @@ export async function POST(
             mimeType: file.type,
             sizeBytes: buffer.length,
             formSubmissionId: submissionId,
+            categoryId,
           },
         },
       });

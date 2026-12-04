@@ -99,6 +99,7 @@ model Organization {
   submissions           FormSubmission[]
   clientFormAssignments ClientFormAssignment[]
   documents             Document[]
+  documentCategories   DocumentCategory[]
   auditLogs             AuditLog[]
 
   @@index([status])
@@ -275,6 +276,7 @@ model Document {
 
   displayName      String   @default("Untitled document")
   formSubmissionId String?
+  categoryId        String?
   storageKey       String   @unique
   mimeType         String
   sizeBytes        BigInt
@@ -287,11 +289,31 @@ model Document {
   uploadedBy   User         @relation(fields: [uploadedById], references: [id])
 
   formSubmission FormSubmission? @relation(fields: [formSubmissionId], references: [id], onDelete: SetNull)
+  category        DocumentCategory? @relation(fields: [categoryId, organizationId], references: [id, organizationId], onDelete: Restrict)
 
   @@index([organizationId, clientId, createdAt])
   @@index([formSubmissionId])
 }
 
+
+model DocumentCategory {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  normalizedName String
+  isActive       Boolean  @default(true)
+  isSystem       Boolean  @default(false)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents    Document[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, normalizedName])
+  @@index([organizationId, isActive, sortOrder])
+}
 model AuditLog {
   id             String   @id @default(cuid())
   organizationId String?

@@ -10,6 +10,10 @@ type DocumentItem = {
   sizeBytes: string;
   formSubmissionId: string | null;
   createdAt: string;
+  category: {
+    id: string;
+    name: string;
+  } | null;
   uploadedBy: {
     id: string;
     name: string | null;
@@ -27,6 +31,7 @@ type DocumentItem = {
 type SubmissionItem = {
   id: string;
   status: string;
+  canEdit: boolean;
   form: {
     name: string;
   };
@@ -47,9 +52,15 @@ export default function ClientDocumentsManager({
 
   const documentsEndpoint = `${baseEndpoint}/documents`;
   const submissionsEndpoint = `${baseEndpoint}/submissions`;
+  const categoriesEndpoint =
+    `/api/org/${encodeURIComponent(slug)}/document-categories`;
 
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
+  const [categories, setCategories] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [categoryId, setCategoryId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [submissionId, setSubmissionId] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -63,14 +74,17 @@ export default function ClientDocumentsManager({
     setError("");
 
     try {
-      const [documentResponse, submissionResponse] = await Promise.all([
-        fetch(documentsEndpoint, { cache: "no-store" }),
-        fetch(submissionsEndpoint, { cache: "no-store" }),
-      ]);
+      const [documentResponse, submissionResponse, categoryResponse] =
+        await Promise.all([
+          fetch(documentsEndpoint, { cache: "no-store" }),
+          fetch(submissionsEndpoint, { cache: "no-store" }),
+          fetch(categoriesEndpoint, { cache: "no-store" }),
+        ]);
 
-      const [documentData, submissionData] = await Promise.all([
+      const [documentData, submissionData, categoryData] = await Promise.all([
         documentResponse.json(),
         submissionResponse.json(),
+        categoryResponse.json(),
       ]);
 
       if (!documentResponse.ok) {
@@ -85,8 +99,15 @@ export default function ClientDocumentsManager({
         );
       }
 
+      if (!categoryResponse.ok) {
+        throw new Error(
+          categoryData.message || "Unable to load document categories.",
+        );
+      }
+
       setDocuments(documentData.documents ?? []);
       setSubmissions(submissionData.submissions ?? []);
+      setCategories(categoryData.categories ?? []);
     } catch (err) {
       setError(
         err instanceof Error
@@ -96,7 +117,7 @@ export default function ClientDocumentsManager({
     } finally {
       setLoading(false);
     }
-  }, [documentsEndpoint, submissionsEndpoint]);
+  }, [documentsEndpoint, submissionsEndpoint, categoriesEndpoint]);
 
   useEffect(() => {
     void loadDocuments();
@@ -145,6 +166,10 @@ export default function ClientDocumentsManager({
       formData.append("file", file);
       formData.append("displayName", displayName.trim());
 
+      if (categoryId) {
+        formData.append("categoryId", categoryId);
+      }
+
       if (submissionId) {
         formData.append("submissionId", submissionId);
       }
@@ -163,6 +188,7 @@ export default function ClientDocumentsManager({
       setNotice(result.message || "Document uploaded successfully.");
       setDisplayName("");
       setSubmissionId("");
+      setCategoryId("");
       setFile(null);
 
       const fileInput = document.getElementById(
@@ -245,6 +271,24 @@ export default function ClientDocumentsManager({
 
           <label className="block">
             <span className="text-sm font-semibold text-slate-700">
+              Document category
+            </span>
+            <select
+              value={categoryId}
+              onChange={(event) => setCategoryId(event.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+              <option value="">Uncategorised</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-sm font-semibold text-slate-700">
               Attach to
             </span>
             <select
@@ -253,7 +297,12 @@ export default function ClientDocumentsManager({
               className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
               <option value="">General client document</option>
-              {submissions.map((submission) => (
+              {submissions
+                .filter(
+                  (submission) =>
+                    submission.status === "DRAFT" && submission.canEdit === true,
+                )
+                .map((submission) => (
                 <option key={submission.id} value={submission.id}>
                   {submission.form.name} — {submission.status}
                 </option>
@@ -333,6 +382,10 @@ export default function ClientDocumentsManager({
 
                     <p className="mt-1 text-xs text-slate-500">
                       {document.mimeType} · {formatSize(document.sizeBytes)}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      Category: {document.category?.name || "Uncategorised"}
                     </p>
 
                     <p className="mt-1 text-xs text-slate-500">

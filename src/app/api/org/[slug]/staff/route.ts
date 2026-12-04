@@ -81,6 +81,25 @@ export async function GET(
               email: true,
             },
           },
+          clientAssignments: {
+            where: {
+              organizationId: access.organization.id,
+            },
+            orderBy: {
+              createdAt: "desc",
+            },
+            select: {
+              client: {
+                select: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                  clientReference: true,
+                  status: true,
+                },
+              },
+            },
+          },
         },
       }),
 
@@ -157,6 +176,12 @@ export async function GET(
           submissionCount: stats?.submissionCount ?? 0,
           clientsWorkedOn: stats?.clientIds.size ?? 0,
         },
+        assignedClients: item.clientAssignments.map((assignment) => ({
+          id: assignment.client.id,
+          name: `${assignment.client.firstName} ${assignment.client.lastName}`,
+          clientReference: assignment.client.clientReference,
+          status: assignment.client.status,
+        })),
       };
     });
 
@@ -248,20 +273,6 @@ export async function POST(
       );
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true },
-    });
-
-    if (existingUser) {
-      return response(
-        {
-          message:
-            "An account already exists for this email. Existing-account invitations are not supported yet.",
-        },
-        409,
-      );
-    }
 
     const existingInvitation =
       await prisma.organizationInvitation.findFirst({
@@ -364,3 +375,232 @@ export async function POST(
     );
   }
 }
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ slug: string }> },
+) {
+  try {
+    const { slug } = await params;
+    const access = await getOrganizationAccess(slug);
+
+    if ("error" in access) {
+      return response({ message: access.error }, access.status);
+    }
+
+    let body: unknown;
+
+    try {
+      body = await request.json();
+    } catch {
+      return response({ message: "Please submit a valid request." }, 400);
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return response({ message: "Invalid invitation details." }, 400);
+    }
+
+    const payload = body as Record<string, unknown>;
+    const invitationId =
+      typeof payload.invitationId === "string"
+        ? payload.invitationId.trim()
+        : "";
+
+    if (!invitationId || payload.action !== "RESEND") {
+      return response({ message: "Invalid invitation action." }, 400);
+    }
+
+    const invitation = await prisma.organizationInvitation.findFirst({
+      where: {
+        id: invitationId,
+        organizationId: access.organization.id,
+        acceptedAt: null,
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    if (!invitation) {
+      return response(
+        { message: "This invitation no longer exists or has already been accepted." },
+        404,
+      );
+    }
+
+    const invitationToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256")
+      .update(invitationToken)
+      .digest("hex");
+
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.organizationInvitation.updateMany({
+        where: {
+          id: invitation.id,
+          organizationId: access.organization.id,
+          acceptedAt: null,
+        },
+        data: {
+          tokenHash,
+          expiresAt,
+        },
+      });
+
+      if (updated.count !== 1) {
+        throw new Error("INVITATION_NO_LONGER_AVAILABLE");
+      }
+
+      await tx.auditLog.create({
+        data: {
+          organizationId: access.organization.id,
+          userId: access.user.id,
+          action: "STAFF_INVITATION_RESENT",
+          entityType: "OrganizationInvitation",
+          entityId: invitation.id,
+          metadata: {
+            email: invitation.email,
+            expiresAt: expiresAt.toISOString(),
+          },
+        },
+      });
+    });
+
+    const configuredBaseUrl =
+      process.env.APP_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      new URL(request.url).origin;
+
+    const invitationUrl = new URL(
+      `/accept-invitation?token=${invitationToken}`,
+      configuredBaseUrl,
+    ).toString();
+
+    return response({
+      message: "A new invitation link has been generated. The previous link is now invalid.",
+      invitation: {
+        id: invitation.id,
+        email: invitation.email,
+        role: invitation.role,
+        expiresAt: expiresAt.toISOString(),
+      },
+      invitationUrl,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "INVITATION_NO_LONGER_AVAILABLE") {
+      return response(
+        { message: "This invitation has already been accepted or changed. Refresh the directory." },
+        409,
+      );
+    }
+
+    console.error("Resend staff invitation error:", error);
+
+    return response(
+      { message: "Unable to resend this invitation." },
+      500,
+    );
+  }
+}
+
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ slug: string }> },
+) {
+  try {
+    const { slug } = await params;
+    const access = await getOrganizationAccess(slug);
+
+    if ("error" in access) {
+      return response({ message: access.error }, access.status);
+    }
+
+    let body: unknown;
+
+    try {
+      body = await request.json();
+    } catch {
+      return response({ message: "Please submit a valid request." }, 400);
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return response({ message: "Invalid invitation details." }, 400);
+    }
+
+    const payload = body as Record<string, unknown>;
+    const invitationId =
+      typeof payload.invitationId === "string"
+        ? payload.invitationId.trim()
+        : "";
+
+    if (!invitationId) {
+      return response({ message: "Invitation ID is required." }, 400);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const invitation = await tx.organizationInvitation.findFirst({
+        where: {
+          id: invitationId,
+          organizationId: access.organization.id,
+          acceptedAt: null,
+        },
+        select: {
+          id: true,
+          email: true,
+        },
+      });
+
+      if (!invitation) {
+        throw new Error("INVITATION_NO_LONGER_AVAILABLE");
+      }
+
+      const deleted = await tx.organizationInvitation.deleteMany({
+        where: {
+          id: invitation.id,
+          organizationId: access.organization.id,
+          acceptedAt: null,
+        },
+      });
+
+      if (deleted.count !== 1) {
+        throw new Error("INVITATION_NO_LONGER_AVAILABLE");
+      }
+
+      await tx.auditLog.create({
+        data: {
+          organizationId: access.organization.id,
+          userId: access.user.id,
+          action: "STAFF_INVITATION_CANCELLED",
+          entityType: "OrganizationInvitation",
+          entityId: invitation.id,
+          metadata: {
+            email: invitation.email,
+          },
+        },
+      });
+    });
+
+    return response({
+      message: "Staff invitation cancelled successfully.",
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "INVITATION_NO_LONGER_AVAILABLE") {
+      return response(
+        { message: "This invitation no longer exists or has already been accepted." },
+        404,
+      );
+    }
+
+    console.error("Cancel staff invitation error:", error);
+
+    return response(
+      { message: "Unable to cancel this invitation." },
+      500,
+    );
+  }
+}
+

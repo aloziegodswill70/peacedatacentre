@@ -63,6 +63,25 @@ type Submission = {
   } | null;
 };
 
+type SupportingDocument = {
+  id: string;
+  displayName: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: string;
+  formSubmissionId: string | null;
+  createdAt: string;
+  category: {
+    id: string;
+    name: string;
+  } | null;
+  uploadedBy: {
+    id: string;
+    name: string | null;
+    email: string | null;
+  };
+};
+
 type Props = {
   slug: string;
   clientId: string;
@@ -86,6 +105,10 @@ export default function ClientSubmissionEditor({
     `/clients/${encodeURIComponent(clientId)}` +
     `/submissions/${encodeURIComponent(submissionId)}`;
 
+  const documentsEndpoint =
+    `/api/org/${encodeURIComponent(slug)}` +
+    `/clients/${encodeURIComponent(clientId)}/documents`;
+
   const [definition, setDefinition] = useState<FormDefinition | null>(null);
   const [submission, setSubmission] = useState<Submission | null>(null);
   const [client, setClient] = useState<{
@@ -98,8 +121,22 @@ export default function ClientSubmissionEditor({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const [supportingDocuments, setSupportingDocuments] =
+    useState<SupportingDocument[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [documentsError, setDocumentsError] = useState("");
+  const [documentUploading, setDocumentUploading] = useState(false);
+  const [documentName, setDocumentName] = useState("");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentCategories, setDocumentCategories] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [documentCategoryId, setDocumentCategoryId] = useState("");
+  const [documentNotice, setDocumentNotice] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -116,6 +153,7 @@ export default function ClientSubmissionEditor({
         if (!cancelled) {
           setDefinition(result.definition as FormDefinition);
           setSubmission(result.submission as Submission);
+          setCanEdit(result.canEdit === true);
           setClient(result.client);
           setAnswers(
             result.submission.data &&
@@ -143,6 +181,142 @@ export default function ClientSubmissionEditor({
     };
   }, [endpoint]);
 
+  async function loadSupportingDocuments() {
+    setDocumentsLoading(true);
+    setDocumentsError("");
+
+    try {
+      const categoriesEndpoint =
+        `/api/org/${encodeURIComponent(slug)}/document-categories`;
+
+      const [response, categoryResponse] = await Promise.all([
+        fetch(documentsEndpoint, { cache: "no-store" }),
+        fetch(categoriesEndpoint, { cache: "no-store" }),
+      ]);
+
+      const [result, categoryResult] = await Promise.all([
+        response.json(),
+        categoryResponse.json(),
+      ]);
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || "Unable to load supporting documents.",
+        );
+      }
+
+      if (!categoryResponse.ok) {
+        throw new Error(
+          categoryResult.message || "Unable to load document categories.",
+        );
+      }
+
+      setSupportingDocuments(
+        Array.isArray(result.documents) ? result.documents : [],
+      );
+      setDocumentCategories(
+        Array.isArray(categoryResult.categories)
+          ? categoryResult.categories
+          : [],
+      );
+    } catch (err) {
+      setDocumentsError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load supporting documents.",
+      );
+    } finally {
+      setDocumentsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadSupportingDocuments();
+  }, [documentsEndpoint]);
+
+  function formatDocumentSize(value: string) {
+    const bytes = Number(value);
+
+    if (!Number.isFinite(bytes)) return "Unknown size";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  async function uploadSupportingDocument(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (
+      !submission ||
+      !canEdit ||
+      submission.status !== "DRAFT" ||
+      documentUploading
+    ) {
+      return;
+    }
+
+    if (!documentName.trim()) {
+      setDocumentsError("Enter a name for this supporting document.");
+      return;
+    }
+
+    if (!documentFile) {
+      setDocumentsError("Select a file before uploading.");
+      return;
+    }
+
+    if (documentFile.size > 10 * 1024 * 1024) {
+      setDocumentsError("The maximum file size is 10 MB.");
+      return;
+    }
+
+    setDocumentUploading(true);
+    setDocumentsError("");
+    setDocumentNotice("");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", documentFile);
+      formData.append("displayName", documentName.trim());
+      formData.append("submissionId", submission.id);
+
+      if (documentCategoryId) {
+        formData.append("categoryId", documentCategoryId);
+      }
+
+      const response = await fetch(documentsEndpoint, {
+        method: "POST",
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || "Unable to upload supporting document.",
+        );
+      }
+
+      setDocumentName("");
+      setDocumentFile(null);
+      setDocumentCategoryId("");
+      setDocumentNotice("Supporting document uploaded successfully.");
+
+      await loadSupportingDocuments();
+    } catch (err) {
+      setDocumentsError(
+        err instanceof Error
+          ? err.message
+          : "Unable to upload supporting document.",
+      );
+    } finally {
+      setDocumentUploading(false);
+    }
+  }
+
   function updateAnswer(fieldId: string, value: unknown) {
     setAnswers((current) => ({
       ...current,
@@ -153,7 +327,7 @@ export default function ClientSubmissionEditor({
   }
 
   async function saveDraft() {
-    if (!submission || submission.status !== "DRAFT" || saving) return;
+    if (!submission || !canEdit || submission.status !== "DRAFT" || saving) return;
 
     setSaving(true);
     setError("");
@@ -191,7 +365,7 @@ export default function ClientSubmissionEditor({
   }
 
   async function submitForm() {
-    if (!submission || submission.status !== "DRAFT" || saving) return;
+    if (!submission || !canEdit || submission.status !== "DRAFT" || saving) return;
 
     const confirmed = window.confirm(
       "Submit this completed client form? Once submitted, it becomes read-only.",
@@ -242,7 +416,7 @@ export default function ClientSubmissionEditor({
     const inputClass =
       "mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100";
 
-    if (preview || submission?.status !== "DRAFT") {
+    if (preview || !canEdit || submission?.status !== "DRAFT") {
       return (
         <div className="mt-2 min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800">
           {displayAnswer(value)}
@@ -464,8 +638,12 @@ export default function ClientSubmissionEditor({
     );
   }
 
-  const readOnly = submission.status !== "DRAFT";
+  const readOnly = submission.status !== "DRAFT" || !canEdit;
   const isPreview = preview || readOnly;
+
+  const submissionDocuments = supportingDocuments.filter(
+    (document) => document.formSubmissionId === submission.id,
+  );
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -571,7 +749,9 @@ export default function ClientSubmissionEditor({
         {isPreview && (
           <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
             {readOnly
-              ? "This submission is finalized and can no longer be edited."
+              ? submission.status === "DRAFT"
+                ? `This draft was saved by ${submission.submittedBy?.name || submission.submittedBy?.email || "another team member"}. You can view it, but only its creator can edit or submit it.`
+                : "This submission is finalized and can no longer be edited."
               : "Preview mode: review the answers before submitting. Select Edit answers to continue."}
           </div>
         )}
@@ -620,6 +800,207 @@ export default function ClientSubmissionEditor({
           ))}
         </div>
 
+        <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div className="border-b border-slate-100 pb-4">
+            <h2 className="text-lg font-bold text-slate-900">
+              Supporting documents
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-slate-600">
+              Attach documents relevant to this particular form submission.
+              These documents will also appear in the client's Documents area.
+            </p>
+          </div>
+
+          {!readOnly && !preview && (
+            <form
+              onSubmit={uploadSupportingDocument}
+              className="mt-5 space-y-4 rounded-xl bg-slate-50 p-4"
+            >
+              <div>
+                <label
+                  htmlFor="supporting-document-name"
+                  className="block text-sm font-semibold text-slate-800"
+                >
+                  Document name
+                </label>
+                <input
+                  id="supporting-document-name"
+                  type="text"
+                  maxLength={120}
+                  value={documentName}
+                  onChange={(event) => setDocumentName(event.target.value)}
+                  placeholder="e.g. Proof of identity"
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="supporting-document-category"
+                  className="block text-sm font-semibold text-slate-800"
+                >
+                  Document category
+                </label>
+                <select
+                  id="supporting-document-category"
+                  value={documentCategoryId}
+                  onChange={(event) =>
+                    setDocumentCategoryId(event.target.value)
+                  }
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                >
+                  <option value="">Uncategorised</option>
+                  {documentCategories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="supporting-document-file"
+                  className="block text-sm font-semibold text-slate-800"
+                >
+                  Select document
+                </label>
+                <input
+                  id="supporting-document-file"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                  onChange={(event) => {
+                    const selectedFile = event.target.files?.[0] ?? null;
+
+                    if (selectedFile && selectedFile.size > 10 * 1024 * 1024) {
+                      setDocumentFile(null);
+                      setDocumentsError("The maximum file size is 10 MB.");
+                      event.target.value = "";
+                      return;
+                    }
+
+                    setDocumentFile(selectedFile);
+                    setDocumentsError("");
+                    setDocumentNotice("");
+                  }}
+                  className="mt-2 block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+                />
+                <p className="mt-2 text-xs text-slate-500">
+                  PDF, JPG, PNG or WEBP. Maximum file size: 10 MB.
+                </p>
+              </div>
+
+              {documentFile && (
+                <p className="break-all text-xs text-slate-500">
+                  Selected: {documentFile.name} ·{" "}
+                  {formatDocumentSize(String(documentFile.size))}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={
+                  documentUploading ||
+                  !documentFile ||
+                  !documentName.trim()
+                }
+                className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {documentUploading ? "Uploading document..." : "Upload supporting document"}
+              </button>
+            </form>
+          )}
+
+          {documentsError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {documentsError}
+            </div>
+          )}
+
+          {documentNotice && (
+            <div
+              role="status"
+              className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+            >
+              {documentNotice}
+            </div>
+          )}
+
+          <div className="mt-5">
+            <h3 className="text-sm font-semibold text-slate-800">
+              Documents attached to this submission
+            </h3>
+
+            {documentsLoading ? (
+              <p className="mt-4 text-sm text-slate-500">
+                Loading supporting documents...
+              </p>
+            ) : submissionDocuments.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                No supporting documents have been attached to this submission.
+              </p>
+            ) : (
+              <div className="mt-3 divide-y divide-slate-100">
+                {submissionDocuments.map((document) => {
+                  const documentEndpoint =
+                    `${documentsEndpoint}/${encodeURIComponent(document.id)}`;
+
+                  return (
+                    <div
+                      key={document.id}
+                      className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-semibold text-slate-900">
+                          {document.displayName}
+                        </p>
+                        <p className="mt-1 break-all text-xs text-slate-500">
+                          {document.originalName}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {document.mimeType} ·{" "}
+                          {formatDocumentSize(document.sizeBytes)}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Category: {document.category?.name || "Uncategorised"}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Uploaded by{" "}
+                          {document.uploadedBy.name ||
+                            document.uploadedBy.email ||
+                            "Unknown"}
+                          {" · "}
+                          {new Date(document.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        <a
+                          href={documentEndpoint}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Preview
+                        </a>
+                        <a
+                          href={`${documentEndpoint}?download=1`}
+                          className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                        >
+                          Download
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
         {!readOnly && !preview && (
           <div className="mt-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5">
             <div>
@@ -644,10 +1025,14 @@ export default function ClientSubmissionEditor({
         {readOnly && (
           <div className="mt-7 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
             <p className="font-semibold text-emerald-900">
-              This client form has been submitted.
+              {submission.status === "DRAFT"
+                ? "This draft is view-only for your account."
+                : "This client form has been submitted."}
             </p>
             <p className="mt-1 text-sm text-emerald-800">
-              The submitted answers are preserved as a read-only record.
+              {submission.status === "DRAFT"
+                ? `Saved by ${submission.submittedBy?.name || submission.submittedBy?.email || "another team member"}. Only the person who created this draft can edit, save, or submit it.`
+                : "The submitted answers are preserved as a read-only record."}
             </p>
           </div>
         )}
@@ -655,3 +1040,4 @@ export default function ClientSubmissionEditor({
     </main>
   );
 }
+

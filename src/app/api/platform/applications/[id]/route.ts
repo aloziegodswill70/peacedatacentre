@@ -184,6 +184,23 @@ export async function POST(
         },
       });
 
+      await tx.documentCategory.createMany({
+        data: [
+          "Proof of ID",
+          "Proof of Benefits (DWP)",
+          "GP Letter",
+          "Tenancy",
+          "Home Office Letter",
+          "Birth Certificate",
+          "Other",
+        ].map((name, index) => ({
+          organizationId: createdOrganization.id,
+          name,
+          normalizedName: name.toLowerCase(),
+          isSystem: true,
+          sortOrder: index,
+        })),
+      });
       await tx.organizationInvitation.create({
         data: {
           organizationId: createdOrganization.id,

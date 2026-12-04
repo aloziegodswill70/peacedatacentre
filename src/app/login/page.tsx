@@ -41,12 +41,24 @@ export default function LoginPage() {
         return;
       }
 
-      const destination =
+      const params = new URLSearchParams(window.location.search);
+      const returnTo = params.get("returnTo");
+
+      const safeReturnTo =
+        returnTo &&
+        returnTo.startsWith("/") &&
+        !returnTo.startsWith("//")
+          ? returnTo
+          : null;
+
+      const safeServerRedirect =
         typeof data.redirectTo === "string" &&
         data.redirectTo.startsWith("/") &&
         !data.redirectTo.startsWith("//")
           ? data.redirectTo
           : "/pending";
+
+      const destination = safeReturnTo || safeServerRedirect;
 
       router.replace(destination);
       router.refresh();

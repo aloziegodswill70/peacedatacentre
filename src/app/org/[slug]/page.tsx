@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { requireOrganizationContext } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
-import LogoutButton from "@/components/LogoutButton";
 
 const MANAGER_ROLES = ["OWNER", "ADMIN", "MANAGER"];
 
@@ -39,12 +38,22 @@ export default async function OrganizationDashboardPage({
   const isManager = MANAGER_ROLES.includes(membership.role);
 
   if (!isManager) {
-    const mySubmissionCount = await prisma.formSubmission.count({
-      where: {
-        organizationId: organization.id,
-        submittedById: user.id,
-      },
-    });
+    const [myDraftCount, mySubmittedCount] = await Promise.all([
+      prisma.formSubmission.count({
+        where: {
+          organizationId: organization.id,
+          submittedById: user.id,
+          status: "DRAFT",
+        },
+      }),
+      prisma.formSubmission.count({
+        where: {
+          organizationId: organization.id,
+          submittedById: user.id,
+          status: { in: ["SUBMITTED", "REVIEWED"] },
+        },
+      }),
+    ]);
 
     const [assignedClients, assignedClientCount] = await Promise.all([
       prisma.client.findMany({
@@ -82,33 +91,7 @@ export default async function OrganizationDashboardPage({
     ]);
 
     return (
-      <main className="min-h-screen bg-slate-50">
-        <header className="border-b border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-5">
-            <div>
-              <Link href="/" className="text-xl font-bold tracking-tight text-slate-900">
-                PeaceData<span className="text-blue-700">Center</span>
-              </Link>
-              <p className="mt-1 text-xs text-slate-500">
-                Staff workspace
-              </p>
-            </div>
-
-            <div className="flex items-center gap-4">
-              <div className="hidden text-right sm:block">
-                <p className="text-sm font-semibold text-slate-800">
-                  {user.name || user.email}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {membership.role.replace("_", " ")}
-                </p>
-              </div>
-              <LogoutButton />
-            </div>
-          </div>
-        </header>
-
-        <div className="mx-auto max-w-7xl px-6 py-10">
+      <div className="px-4 py-6 sm:px-6 lg:px-8"><div className="w-full">
           <p className="text-sm font-semibold uppercase tracking-wider text-blue-700">
             Staff workspace
           </p>
@@ -121,16 +104,47 @@ export default async function OrganizationDashboardPage({
             Your work area for {organization.name}.
           </p>
 
-          <section className="mt-8 max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">
-              Forms you have saved or submitted
-            </p>
-            <p className="mt-3 text-3xl font-bold text-slate-900">
-              {mySubmissionCount}
-            </p>
-            <p className="mt-2 text-xs text-slate-500">
-              Your recorded form submissions in this organization.
-            </p>
+          <section className="mt-8 grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                label: "My assigned clients",
+                value: assignedClientCount,
+                description: "Clients assigned to your account",
+                icon: "♙",
+              },
+              {
+                label: "Saved drafts",
+                value: myDraftCount,
+                description: "Forms you have saved but not submitted",
+                icon: "▤",
+              },
+              {
+                label: "Submitted records",
+                value: mySubmittedCount,
+                description: "Forms you have submitted or completed",
+                icon: "✓",
+              },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-slate-500">
+                    {item.label}
+                  </p>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-700">
+                    {item.icon}
+                  </span>
+                </div>
+                <p className="mt-4 text-3xl font-bold tracking-tight text-slate-900">
+                  {item.value}
+                </p>
+                <p className="mt-2 text-xs text-slate-500">
+                  {item.description}
+                </p>
+              </div>
+            ))}
           </section>
 
           <section className="mt-8">
@@ -207,12 +221,8 @@ export default async function OrganizationDashboardPage({
               </div>
             )}
           </section>
-
-          <footer className="mt-10 border-t border-slate-200 pt-5 text-xs text-slate-500">
-            {organization.name} · PeaceDataCenter
-          </footer>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -292,33 +302,7 @@ export default async function OrganizationDashboardPage({
   ];
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-5">
-          <div>
-            <Link href="/" className="text-xl font-bold tracking-tight text-slate-900">
-              PeaceData<span className="text-blue-700">Center</span>
-            </Link>
-            <p className="mt-1 text-xs text-slate-500">
-              Organization management
-            </p>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-semibold text-slate-800">
-                {user.name || user.email}
-              </p>
-              <p className="text-xs text-slate-500">
-                {membership.role.replace("_", " ")}
-              </p>
-            </div>
-            <LogoutButton />
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-7xl px-6 py-10">
+    <div className="px-4 py-6 sm:px-6 lg:px-8"><div className="w-full">
         <div className="mb-8">
           <p className="text-sm font-semibold uppercase tracking-wider text-blue-700">
             Organization dashboard
@@ -338,7 +322,7 @@ export default async function OrganizationDashboardPage({
             Organization directories
           </h2>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-3">
             <Link
               href={`/org/${encodeURIComponent(slug)}/clients`}
               className="group rounded-2xl border border-slate-200 bg-white p-7 shadow-sm transition hover:border-blue-300 hover:shadow-md"
@@ -380,6 +364,28 @@ export default async function OrganizationDashboardPage({
 
               <span className="mt-5 inline-flex text-sm font-semibold text-blue-700">
                 Open Staff Directory →
+              </span>
+            </Link>
+
+            <Link
+              href={`/org/${encodeURIComponent(slug)}/forms`}
+              className="group rounded-2xl border border-slate-200 bg-white p-7 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-2xl text-violet-700">
+                <span aria-hidden="true">▤</span>
+              </div>
+
+              <h3 className="mt-5 text-xl font-bold text-slate-900 group-hover:text-blue-700">
+                Forms & Templates
+              </h3>
+
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Create reusable digital forms, manage templates, publish
+                versions and assign forms to clients.
+              </p>
+
+              <span className="mt-5 inline-flex text-sm font-semibold text-blue-700">
+                Open Forms Library →
               </span>
             </Link>
           </div>
@@ -467,11 +473,9 @@ export default async function OrganizationDashboardPage({
             })}
           </div>
         </section>
-
-        <footer className="mt-10 border-t border-slate-200 pt-5 text-xs text-slate-500">
-          {organization.name} · PeaceDataCenter
-        </footer>
       </div>
-    </main>
+    </div>
   );
 }
+
+

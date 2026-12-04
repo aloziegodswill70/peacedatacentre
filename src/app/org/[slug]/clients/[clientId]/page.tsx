@@ -82,35 +82,11 @@ export default async function ClientProfilePage({
   const documentWhere = {
     organizationId: organization.id,
     clientId: client.id,
-    ...(!isManager
-      ? {
-          OR: [
-            { formSubmissionId: null },
-            {
-              formSubmission: {
-                is: {
-                  OR: [
-                    { status: { not: "DRAFT" as const } },
-                    { submittedById: user.id },
-                  ],
-                },
-              },
-            },
-          ],
-        }
-      : {}),
   };
+
   const submissionWhere = {
     organizationId: organization.id,
     clientId: client.id,
-    ...(!isManager
-      ? {
-          OR: [
-            { submittedById: user.id },
-            { status: { not: "DRAFT" as const } },
-          ],
-        }
-      : {}),
   };
 
   const [
@@ -144,10 +120,7 @@ export default async function ClientProfilePage({
     }),
 
     prisma.document.findMany({
-      where: {
-        organizationId: organization.id,
-        clientId: client.id,
-      },
+      where: documentWhere,
       orderBy: { createdAt: "desc" },
       take: 20,
       select: {
@@ -197,31 +170,7 @@ export default async function ClientProfilePage({
   const backHref = `/org/${encodeURIComponent(organization.slug)}/clients`;
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-5">
-          <div>
-            <Link
-              href={`/org/${encodeURIComponent(organization.slug)}`}
-              className="text-xl font-bold tracking-tight text-slate-900"
-            >
-              PeaceData<span className="text-blue-700">Center</span>
-            </Link>
-            <p className="mt-1 text-xs text-slate-500">
-              Client management workspace
-            </p>
-          </div>
-
-          <Link
-            href={backHref}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Back to clients
-          </Link>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-7xl px-6 py-8">
+    <div className="px-4 py-6 sm:px-6 lg:px-8"><div className="w-full">
         <nav className="text-sm text-slate-500">
           <Link href={backHref} className="hover:text-blue-700">
             Clients
@@ -524,14 +473,11 @@ export default async function ClientProfilePage({
             </ol>
           )}
         </section>
-
-        <footer className="mt-10 border-t border-slate-200 pt-5 text-xs text-slate-500">
-          {organization.name} · PeaceDataCenter
-        </footer>
       </div>
-    </main>
+    </div>
   );
 }
+
 
 
 

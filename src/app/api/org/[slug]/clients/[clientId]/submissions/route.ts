@@ -90,14 +90,6 @@ export async function GET(
     const submissionWhere = {
       organizationId: access.organizationId,
       clientId: access.client.id,
-      ...(!access.isManager
-        ? {
-            OR: [
-              { submittedById: access.user.id },
-              { status: { not: "DRAFT" as const } },
-            ],
-          }
-        : {}),
     };
 
     const [forms, submissions] = await Promise.all([
@@ -185,7 +177,12 @@ export async function GET(
           description: assignment.form.description,
           publishedVersion: assignment.form.versions[0],
         })),
-      submissions,
+      submissions: submissions.map((submission) => ({
+        ...submission,
+        canEdit:
+          access.isManager ||
+          submission.submittedById === access.user.id,
+      })),
     });
   } catch (error) {
     console.error("Load client submissions error:", error);
