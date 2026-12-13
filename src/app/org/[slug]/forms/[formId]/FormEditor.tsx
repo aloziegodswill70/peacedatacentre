@@ -14,7 +14,13 @@ type FieldType =
   | "multiselect"
   | "checkbox"
   | "currency"
-  | "signature";
+  | "signature"
+  | "table";
+
+type FormTableColumn = {
+  id: string;
+  label: string;
+};
 
 type FormField = {
   id: string;
@@ -23,6 +29,7 @@ type FormField = {
   helpText: string;
   required: boolean;
   options?: string[];
+  columns?: FormTableColumn[];
 };
 
 type FormSection = {
@@ -57,6 +64,7 @@ const fieldTypes: { value: FieldType; label: string }[] = [
   { value: "checkbox", label: "Checkbox" },
   { value: "currency", label: "Money / Currency" },
   { value: "signature", label: "Signature placeholder" },
+  { value: "table", label: "Table / Repeating rows" },
 ];
 
 function createId() {
@@ -91,9 +99,7 @@ export default function FormEditor({ slug, formId }: Props) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
-  const [previewAnswers, setPreviewAnswers] = useState<
-    Record<string, string | boolean | string[]>
-  >({});
+  const [previewAnswers, setPreviewAnswers] = useState<Record<string, unknown>>({});
 
   const endpoint = `/api/org/${encodeURIComponent(slug)}/forms/${encodeURIComponent(formId)}`;
 
@@ -242,6 +248,13 @@ export default function FormEditor({ slug, formId }: Props) {
       options:
         type === "select" || type === "multiselect"
           ? ["Option 1", "Option 2"]
+          : undefined,
+      columns:
+        type === "table"
+          ? [
+              { id: createId(), label: "Column 1" },
+              { id: createId(), label: "Column 2" },
+            ]
           : undefined,
     });
   }
@@ -595,6 +608,117 @@ export default function FormEditor({ slug, formId }: Props) {
                               />
                               Yes, I confirm
                             </label>
+                          ) : field.type === "table" ? (
+                            (() => {
+                              const columns = field.columns ?? [];
+                              const rows = Array.isArray(answer)
+                                ? answer as Record<string, string>[]
+                                : [];
+
+                              return (
+                                <div className="space-y-3">
+                                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                                    <table className="w-full min-w-[420px] border-collapse text-left text-sm">
+                                      <thead className="bg-slate-50">
+                                        <tr>
+                                          {columns.map((column) => (
+                                            <th
+                                              key={column.id}
+                                              className="border-b border-slate-200 px-3 py-3 font-semibold text-slate-700"
+                                            >
+                                              {column.label}
+                                            </th>
+                                          ))}
+                                          <th className="w-20 border-b border-slate-200 px-3 py-3">
+                                            Action
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {rows.map((row, rowIndex) => (
+                                          <tr key={rowIndex}>
+                                            {columns.map((column) => (
+                                              <td
+                                                key={column.id}
+                                                className="border-b border-slate-100 p-2"
+                                              >
+                                                <input
+                                                  value={typeof row?.[column.id] === "string" ? row[column.id] : ""}
+                                                  onChange={(event) =>
+                                                    setPreviewAnswers((current) => {
+                                                      const currentRows = Array.isArray(current[field.id])
+                                                        ? current[field.id] as Record<string, string>[]
+                                                        : [];
+
+                                                      return {
+                                                        ...current,
+                                                        [field.id]: currentRows.map((item, index) =>
+                                                          index === rowIndex
+                                                            ? { ...item, [column.id]: event.target.value }
+                                                            : item
+                                                        ),
+                                                      };
+                                                    })
+                                                  }
+                                                  className="w-full min-w-24 rounded-lg border border-slate-200 px-2 py-2 outline-none focus:border-blue-600"
+                                                  placeholder={column.label}
+                                                />
+                                              </td>
+                                            ))}
+                                            <td className="border-b border-slate-100 px-2 py-2">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setPreviewAnswers((current) => ({
+                                                    ...current,
+                                                    [field.id]: (
+                                                      Array.isArray(current[field.id])
+                                                        ? current[field.id] as Record<string, string>[]
+                                                        : []
+                                                    ).filter((_, index) => index !== rowIndex),
+                                                  }))
+                                                }
+                                                className="text-xs font-semibold text-red-600 hover:text-red-800"
+                                              >
+                                                Remove
+                                              </button>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                        {rows.length === 0 && (
+                                          <tr>
+                                            <td
+                                              colSpan={Math.max(columns.length + 1, 1)}
+                                              className="px-3 py-5 text-center text-sm text-slate-400"
+                                            >
+                                              No rows added yet.
+                                            </td>
+                                          </tr>
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewAnswers((current) => ({
+                                        ...current,
+                                        [field.id]: [
+                                          ...(Array.isArray(current[field.id])
+                                            ? current[field.id] as Record<string, string>[]
+                                            : []),
+                                          Object.fromEntries(columns.map((column) => [column.id, ""])),
+                                        ],
+                                      }))
+                                    }
+                                    className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                                  >
+                                    + Add row
+                                  </button>
+                                </div>
+                              );
+                            })()
                           ) : (
                             <input
                               type={
@@ -718,98 +842,286 @@ export default function FormEditor({ slug, formId }: Props) {
                 className="mt-3 w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600"
               />
 
-              <div className="mt-5 space-y-4">
-                {section.fields.map((field, fieldIndex) => (
-                  <article
-                    key={field.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-500">
-                        Question {fieldIndex + 1}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeField(section.id, field.id)}
-                        className="text-xs font-semibold text-red-600 hover:text-red-800"
-                      >
-                        Remove question
-                      </button>
-                    </div>
+              <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1050px] border-collapse text-left text-sm">
+                    <thead className="bg-slate-100">
+                      <tr>
+                        <th className="w-14 border-b border-slate-200 px-3 py-3 text-xs font-bold uppercase text-slate-500">#</th>
+                        <th className="min-w-[230px] border-b border-slate-200 px-3 py-3 text-xs font-bold uppercase text-slate-500">Question label</th>
+                        <th className="w-48 border-b border-slate-200 px-3 py-3 text-xs font-bold uppercase text-slate-500">Answer type</th>
+                        <th className="min-w-[210px] border-b border-slate-200 px-3 py-3 text-xs font-bold uppercase text-slate-500">Help text</th>
+                        <th className="w-28 border-b border-slate-200 px-3 py-3 text-center text-xs font-bold uppercase text-slate-500">Required</th>
+                        <th className="w-48 border-b border-slate-200 px-3 py-3 text-xs font-bold uppercase text-slate-500">Actions</th>
+                      </tr>
+                    </thead>
 
-                    <label className="mt-4 block text-xs font-semibold text-slate-600">
-                      Question label
-                    </label>
-                    <input
-                      value={field.label}
-                      onChange={(event) => updateField(section.id, field.id, { label: event.target.value })}
-                      maxLength={160}
-                      className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
-                      placeholder="Enter question"
-                    />
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {section.fields.map((field, fieldIndex) => (
+                        <tr key={field.id} className="align-top hover:bg-slate-50">
+                          <td className="px-3 py-3 font-semibold text-slate-400">
+                            {fieldIndex + 1}
+                          </td>
 
-                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600">
-                          Answer type
-                        </label>
-                        <select
-                          value={field.type}
-                          onChange={(event) => changeFieldType(section.id, field.id, event.target.value as FieldType)}
-                          className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
-                        >
-                          {fieldTypes.map((type) => (
-                            <option key={type.value} value={type.value}>
-                              {type.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                          <td className="px-3 py-3">
+                            <input
+                              value={field.label}
+                              onChange={(event) =>
+                                updateField(section.id, field.id, {
+                                  label: event.target.value,
+                                })
+                              }
+                              maxLength={160}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
+                              placeholder="Enter question"
+                            />
+                          </td>
 
-                      <div className="flex items-end pb-2">
-                        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={field.required}
-                            onChange={(event) => updateField(section.id, field.id, { required: event.target.checked })}
-                            className="h-4 w-4 rounded border-slate-300 text-blue-700"
-                          />
-                          Required question
-                        </label>
-                      </div>
-                    </div>
+                          <td className="px-3 py-3">
+                            <select
+                              value={field.type}
+                              onChange={(event) =>
+                                changeFieldType(
+                                  section.id,
+                                  field.id,
+                                  event.target.value as FieldType
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
+                            >
+                              {fieldTypes.map((type) => (
+                                <option key={type.value} value={type.value}>
+                                  {type.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
 
-                    <label className="mt-4 block text-xs font-semibold text-slate-600">
-                      Help text (optional)
-                    </label>
-                    <input
-                      value={field.helpText}
-                      onChange={(event) => updateField(section.id, field.id, { helpText: event.target.value })}
-                      maxLength={500}
-                      className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
-                      placeholder="Instructions to help the person answering"
-                    />
+                          <td className="px-3 py-3">
+                            <input
+                              value={field.helpText}
+                              onChange={(event) =>
+                                updateField(section.id, field.id, {
+                                  helpText: event.target.value,
+                                })
+                              }
+                              maxLength={500}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
+                              placeholder="Optional instructions"
+                            />
+                          </td>
 
-                    {(field.type === "select" || field.type === "multiselect") && (
-                      <div className="mt-4">
-                        <label className="block text-xs font-semibold text-slate-600">
-                          Answer options (one per line)
-                        </label>
-                        <textarea
-                          value={(field.options ?? []).join("\n")}
-                          onChange={(event) => updateField(section.id, field.id, {
-                            options: event.target.value.split("\n").slice(0, 50),
-                          })}
-                          rows={4}
-                          className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-600"
-                          placeholder={"Option 1\nOption 2\nOption 3"}
-                        />
-                      </div>
-                    )}
-                  </article>
-                ))}
+                          <td className="px-3 py-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={field.required}
+                              onChange={(event) =>
+                                updateField(section.id, field.id, {
+                                  required: event.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 rounded border-slate-300 text-blue-700"
+                              aria-label={`Make ${field.label || "question"} required`}
+                            />
+                          </td>
+
+                          <td className="px-3 py-3">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDefinition((current) => {
+                                    if (!current) return current;
+
+                                    return {
+                                      ...current,
+                                      sections: current.sections.map((item) => {
+                                        if (item.id !== section.id) return item;
+
+                                        const fields = [...item.fields];
+                                        if (fieldIndex <= 0) return item;
+
+                                        [fields[fieldIndex - 1], fields[fieldIndex]] =
+                                          [fields[fieldIndex], fields[fieldIndex - 1]];
+
+                                        return { ...item, fields };
+                                      }),
+                                    };
+                                  })
+                                }
+                                disabled={fieldIndex === 0}
+                                className="rounded-md border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                                title="Move question up"
+                                aria-label="Move question up"
+                              >
+                                ↑
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDefinition((current) => {
+                                    if (!current) return current;
+
+                                    return {
+                                      ...current,
+                                      sections: current.sections.map((item) => {
+                                        if (item.id !== section.id) return item;
+
+                                        const fields = [...item.fields];
+                                        if (fieldIndex >= fields.length - 1) return item;
+
+                                        [fields[fieldIndex], fields[fieldIndex + 1]] =
+                                          [fields[fieldIndex + 1], fields[fieldIndex]];
+
+                                        return { ...item, fields };
+                                      }),
+                                    };
+                                  })
+                                }
+                                disabled={fieldIndex === section.fields.length - 1}
+                                className="rounded-md border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                                title="Move question down"
+                                aria-label="Move question down"
+                              >
+                                ↓
+                              </button>
+
+                              <details className="min-w-[100px]">
+                                <summary className="cursor-pointer list-none rounded-md border border-blue-200 px-2 py-1.5 text-center text-xs font-semibold text-blue-700 hover:bg-blue-50">
+                                  Settings
+                                </summary>
+
+                                <div className="mt-2 w-72 max-w-full rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                                  {(field.type === "select" || field.type === "multiselect") && (
+                                    <div>
+                                      <label className="block text-xs font-semibold text-slate-700">
+                                        Answer options (one per line)
+                                      </label>
+                                      <textarea
+                                        value={(field.options ?? []).join("\n")}
+                                        onChange={(event) =>
+                                          updateField(section.id, field.id, {
+                                            options: event.target.value.split("\n").slice(0, 50),
+                                          })
+                                        }
+                                        rows={5}
+                                        className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                                        placeholder={"Option 1\nOption 2"}
+                                      />
+                                    </div>
+                                  )}
+
+                                  {field.type === "table" && (
+                                    <div>
+                                      <p className="text-xs font-semibold text-slate-700">
+                                        Table columns
+                                      </p>
+
+                                      <div className="mt-3 space-y-2">
+                                        {(field.columns ?? []).map((column, columnIndex) => (
+                                          <div key={column.id} className="flex items-center gap-2">
+                                            <input
+                                              value={column.label}
+                                              onChange={(event) =>
+                                                updateField(section.id, field.id, {
+                                                  columns: (field.columns ?? []).map((item) =>
+                                                    item.id === column.id
+                                                      ? { ...item, label: event.target.value }
+                                                      : item
+                                                  ),
+                                                })
+                                              }
+                                              maxLength={100}
+                                              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-2 text-xs outline-none focus:border-blue-600"
+                                              placeholder={`Column ${columnIndex + 1}`}
+                                            />
+
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                updateField(section.id, field.id, {
+                                                  columns: (field.columns ?? []).filter(
+                                                    (item) => item.id !== column.id
+                                                  ),
+                                                })
+                                              }
+                                              disabled={(field.columns ?? []).length <= 1}
+                                              className="text-xs font-semibold text-red-600 disabled:opacity-30"
+                                            >
+                                              Remove
+                                            </button>
+                                          </div>
+                                        ))}
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const columns = field.columns ?? [];
+                                          if (columns.length >= 8) return;
+
+                                          updateField(section.id, field.id, {
+                                            columns: [
+                                              ...columns,
+                                              {
+                                                id: createId(),
+                                                label: `Column ${columns.length + 1}`,
+                                              },
+                                            ],
+                                          });
+                                        }}
+                                        disabled={(field.columns ?? []).length >= 8}
+                                        className="mt-3 rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-40"
+                                      >
+                                        + Add column
+                                      </button>
+
+                                      <p className="mt-2 text-xs text-slate-500">
+                                        Configure between 1 and 8 columns.
+                                      </p>
+                                    </div>
+                                  )}
+
+                                  {field.type !== "select" &&
+                                    field.type !== "multiselect" &&
+                                    field.type !== "table" && (
+                                      <p className="text-xs text-slate-500">
+                                        No additional settings are required for this field type.
+                                      </p>
+                                    )}
+                                </div>
+                              </details>
+
+                              <button
+                                type="button"
+                                onClick={() => removeField(section.id, field.id)}
+                                className="rounded-md border border-red-200 px-2 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+
+                      {section.fields.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-400">
+                            No questions added yet. Use Add question below.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="border-t border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-xs text-slate-500">
+                    Edit questions directly in the rows. Use Settings for dropdown options and table columns. Use the arrows to reorder questions.
+                  </p>
+                </div>
               </div>
-
               <button
                 type="button"
                 onClick={() => addField(section.id)}

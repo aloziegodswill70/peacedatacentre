@@ -175,8 +175,9 @@ export default async function DocumentsPage({ params }: PageProps) {
                   `${document.client.firstName} ${document.client.lastName}`;
 
                 const documentUrl =
-                  `${base}/clients/${encodeURIComponent(document.clientId)}` +
-                  `/documents/${encodeURIComponent(document.id)}`;
+                  `/api/org/${encodeURIComponent(slug)}/clients/` +
+                  `${encodeURIComponent(document.clientId)}/documents/` +
+                  `${encodeURIComponent(document.id)}`;
 
                 return (
                   <div

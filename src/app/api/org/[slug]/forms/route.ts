@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
+import { getBeyondShelterTemplate } from "@/lib/forms/beyond-shelter-templates";
 
 type RouteContext = {
   params: Promise<{ slug: string }>;
@@ -125,6 +127,78 @@ export async function POST(
     }
 
     const data = body as Record<string, unknown>;
+    const templateId =
+      typeof data.templateId === "string" ? data.templateId.trim() : "";
+
+    if (templateId) {
+      const template = getBeyondShelterTemplate(templateId);
+
+      if (!template) {
+        return NextResponse.json(
+          { message: "Template not found." },
+          { status: 404 }
+        );
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const createdForm = await tx.form.create({
+          data: {
+            organizationId: access.organizationId,
+            name: template.name,
+            description: template.description,
+          },
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        });
+
+        const version = await tx.formVersion.create({
+          data: {
+            formId: createdForm.id,
+            version: 1,
+            definition: template.definition as Prisma.InputJsonValue,
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            organizationId: access.organizationId,
+            userId: access.user.id,
+            action: "FORM_CREATED_FROM_TEMPLATE",
+            entityType: "Form",
+            entityId: createdForm.id,
+            metadata: {
+              name: createdForm.name,
+              templateId: template.id,
+              version: version.version,
+            },
+          },
+        });
+
+        return { form: createdForm, version };
+      });
+
+      return NextResponse.json(
+        {
+          message: "Template added to your forms successfully.",
+          form: result.form,
+          version: {
+            id: result.version.id,
+            version: result.version.version,
+            definition: template.definition,
+            publishedAt: result.version.publishedAt,
+            createdAt: result.version.createdAt,
+          },
+        },
+        { status: 201 }
+      );
+    }
+
     const name = typeof data.name === "string" ? data.name.trim() : "";
     const description =
       typeof data.description === "string"
@@ -194,4 +268,3 @@ export async function POST(
     );
   }
 }
-

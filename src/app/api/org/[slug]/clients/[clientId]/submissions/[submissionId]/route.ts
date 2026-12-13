@@ -22,6 +22,7 @@ type FormField = {
   required: boolean;
   type: string;
   options: string[];
+  columns?: { id: string; label: string }[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,6 +62,14 @@ function getFields(definition: unknown): FormField[] {
                 (option): option is string => typeof option === "string",
               )
             : [],
+          columns: Array.isArray(field.columns)
+            ? field.columns.filter(
+                (column): column is { id: string; label: string } =>
+                  isRecord(column) &&
+                  typeof column.id === "string" &&
+                  typeof column.label === "string",
+              )
+            : [],
         });
       }
     }
@@ -76,6 +85,10 @@ function validateAnswers(
 ): string | null {
   if (!isRecord(data)) {
     return "Form answers must be a valid object.";
+  }
+
+  if (JSON.stringify(data).length > 500_000) {
+    return "Form answers are too large.";
   }
 
   const fields = getFields(definition);
@@ -172,6 +185,43 @@ function validateAnswers(
         }
         break;
 
+      case "table": {
+        const columns = field.columns ?? [];
+
+        if (columns.length === 0 || columns.length > 8) {
+          return `The table configuration for "${field.label}" is invalid.`;
+        }
+
+        if (!Array.isArray(value) || value.length > 100) {
+          return `Please provide a valid table for "${field.label}" with no more than 100 rows.`;
+        }
+
+        const allowedColumnIds = new Set(
+          columns.map((column) => column.id),
+        );
+
+        for (const row of value) {
+          if (!isRecord(row)) {
+            return `Invalid table row for "${field.label}".`;
+          }
+
+          for (const [columnId, cellValue] of Object.entries(row)) {
+            if (!allowedColumnIds.has(columnId)) {
+              return `The table for "${field.label}" contains an unknown column.`;
+            }
+
+            if (
+              typeof cellValue !== "string" ||
+              cellValue.length > 2_000
+            ) {
+              return `Invalid table cell value for "${field.label}".`;
+            }
+          }
+        }
+
+        break;
+      }
+
       default:
         return `Unsupported field type for "${field.label}".`;
     }
@@ -185,6 +235,21 @@ function validateAnswers(
 
       if (field.type === "checkbox") {
         return answer !== true;
+      }
+
+      if (field.type === "table") {
+        return (
+          !Array.isArray(answer) ||
+          !answer.some(
+            (row) =>
+              isRecord(row) &&
+              (field.columns ?? []).some(
+                (column) =>
+                  typeof row[column.id] === "string" &&
+                  (row[column.id] as string).trim() !== "",
+              ),
+          )
+        );
       }
 
       return isEmptyAnswer(answer);

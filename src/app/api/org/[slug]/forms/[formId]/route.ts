@@ -19,7 +19,13 @@ type FieldType =
   | "multiselect"
   | "checkbox"
   | "currency"
-  | "signature";
+  | "signature"
+  | "table";
+
+type FormTableColumn = {
+  id: string;
+  label: string;
+};
 
 type FormField = {
   id: string;
@@ -28,6 +34,7 @@ type FormField = {
   helpText: string;
   required: boolean;
   options?: string[];
+  columns?: FormTableColumn[];
 };
 
 type FormSection = {
@@ -57,6 +64,7 @@ const FIELD_TYPES: FieldType[] = [
   "checkbox",
   "currency",
   "signature",
+  "table",
 ];
 
 function emptyDefinition(title: string, description: string | null): FormDefinition {
@@ -167,6 +175,7 @@ function validateDefinition(value: unknown):
       const fieldType = field.type as FieldType;
       const needsOptions = fieldType === "select" || fieldType === "multiselect";
       let options: string[] | undefined;
+      let columns: FormTableColumn[] | undefined;
 
       if (needsOptions) {
         if (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 50) {
@@ -182,6 +191,67 @@ function validateDefinition(value: unknown):
         options = field.options.map((option) => (option as string).trim());
       }
 
+      if (fieldType === "table") {
+        if (
+          !Array.isArray(field.columns) ||
+          field.columns.length < 1 ||
+          field.columns.length > 8
+        ) {
+          return {
+            valid: false,
+            message: "Table fields need between 1 and 8 columns.",
+          };
+        }
+
+        const usedColumnIds = new Set<string>();
+
+        for (const rawColumn of field.columns) {
+          if (
+            !rawColumn ||
+            typeof rawColumn !== "object" ||
+            Array.isArray(rawColumn)
+          ) {
+            return { valid: false, message: "Invalid table column." };
+          }
+
+          const column = rawColumn as Record<string, unknown>;
+
+          if (
+            typeof column.id !== "string" ||
+            column.id.trim().length < 1 ||
+            column.id.length > 100 ||
+            usedColumnIds.has(column.id.trim())
+          ) {
+            return {
+              valid: false,
+              message: "Table column identifiers must be unique and valid.",
+            };
+          }
+
+          if (
+            typeof column.label !== "string" ||
+            column.label.trim().length < 1 ||
+            column.label.length > 80
+          ) {
+            return {
+              valid: false,
+              message: "Table column labels must contain between 1 and 80 characters.",
+            };
+          }
+
+          usedColumnIds.add(column.id.trim());
+        }
+
+        columns = field.columns.map((rawColumn) => {
+          const column = rawColumn as Record<string, unknown>;
+
+          return {
+            id: (column.id as string).trim(),
+            label: (column.label as string).trim(),
+          };
+        });
+      }
+
       fields.push({
         id: field.id,
         type: fieldType,
@@ -189,6 +259,7 @@ function validateDefinition(value: unknown):
         helpText: field.helpText,
         required: field.required,
         ...(options ? { options } : {}),
+        ...(columns ? { columns } : {}),
       });
     }
 
@@ -252,6 +323,13 @@ export async function GET(
     const access = await getOrganizationAccess(slug);
 
     if ("error" in access) return access.error;
+
+    if (!["OWNER", "ADMIN", "MANAGER"].includes(access.role)) {
+      return NextResponse.json(
+        { message: "Only organization managers can access the form editor." },
+        { status: 403 }
+      );
+    }
 
     const form = await prisma.form.findFirst({
       where: {

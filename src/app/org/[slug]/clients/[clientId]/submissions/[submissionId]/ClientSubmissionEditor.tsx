@@ -14,7 +14,13 @@ type FieldType =
   | "multiselect"
   | "checkbox"
   | "currency"
-  | "signature";
+  | "signature"
+  | "table";
+
+type FormTableColumn = {
+  id: string;
+  label: string;
+};
 
 type FormField = {
   id: string;
@@ -23,6 +29,7 @@ type FormField = {
   helpText?: string;
   required: boolean;
   options?: string[];
+  columns?: FormTableColumn[];
 };
 
 type FormSection = {
@@ -417,6 +424,56 @@ export default function ClientSubmissionEditor({
       "mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100";
 
     if (preview || !canEdit || submission?.status !== "DRAFT") {
+      if (field.type === "table") {
+        const columns = field.columns ?? [];
+        const rows = Array.isArray(value)
+          ? value as Record<string, unknown>[]
+          : [];
+
+        return (
+          <div className="mt-2 overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-[420px] border-collapse text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  {columns.map((column) => (
+                    <th
+                      key={column.id}
+                      className="border-b border-slate-200 px-3 py-3 font-semibold text-slate-700"
+                    >
+                      {column.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, rowIndex) => (
+                  <tr key={rowIndex}>
+                    {columns.map((column) => (
+                      <td
+                        key={column.id}
+                        className="border-b border-slate-100 px-3 py-3 text-slate-700"
+                      >
+                        {displayAnswer(row?.[column.id])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={Math.max(columns.length, 1)}
+                      className="px-3 py-5 text-center text-sm text-slate-400"
+                    >
+                      No rows recorded.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
       return (
         <div className="mt-2 min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-800">
           {displayAnswer(value)}
@@ -425,6 +482,108 @@ export default function ClientSubmissionEditor({
     }
 
     switch (field.type) {
+      case "table": {
+        const columns = field.columns ?? [];
+        const rows = Array.isArray(value)
+          ? value as Record<string, unknown>[]
+          : [];
+
+        return (
+          <div className="mt-2 space-y-3">
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[460px] border-collapse text-left text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    {columns.map((column) => (
+                      <th
+                        key={column.id}
+                        className="border-b border-slate-200 px-3 py-3 font-semibold text-slate-700"
+                      >
+                        {column.label}
+                      </th>
+                    ))}
+                    <th className="w-20 border-b border-slate-200 px-3 py-3">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {columns.map((column) => (
+                        <td
+                          key={column.id}
+                          className="border-b border-slate-100 p-2"
+                        >
+                          <input
+                            value={
+                              typeof row?.[column.id] === "string"
+                                ? row[column.id] as string
+                                : row?.[column.id] === null || row?.[column.id] === undefined
+                                  ? ""
+                                  : String(row[column.id])
+                            }
+                            onChange={(event) =>
+                              updateAnswer(
+                                field.id,
+                                rows.map((item, index) =>
+                                  index === rowIndex
+                                    ? { ...item, [column.id]: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                            className="w-full min-w-24 rounded-lg border border-slate-200 px-2 py-2 text-sm outline-none focus:border-blue-600"
+                            placeholder={column.label}
+                          />
+                        </td>
+                      ))}
+                      <td className="border-b border-slate-100 px-2 py-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateAnswer(
+                              field.id,
+                              rows.filter((_, index) => index !== rowIndex)
+                            )
+                          }
+                          className="text-xs font-semibold text-red-600 hover:text-red-800"
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={Math.max(columns.length + 1, 1)}
+                        className="px-3 py-5 text-center text-sm text-slate-400"
+                      >
+                        No rows added yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                updateAnswer(field.id, [
+                  ...rows,
+                  Object.fromEntries(columns.map((column) => [column.id, ""])),
+                ])
+              }
+              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+            >
+              + Add row
+            </button>
+          </div>
+        );
+      }
+
       case "textarea":
         return (
           <textarea
