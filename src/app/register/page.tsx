@@ -65,7 +65,7 @@ export default function RegisterPage() {
             </div>
             <div>
               <p className="font-bold tracking-tight text-[#172f70]">
-                PeaceDataCenter
+                AmadiCarePoint
               </p>
               <p className="text-xs text-slate-500">
                 Organization Management Platform
@@ -87,7 +87,7 @@ export default function RegisterPage() {
               Organization onboarding
             </p>
             <h1 className="text-3xl font-bold tracking-tight">
-              Bring your organization to PeaceDataCenter
+              Bring your organization to AmadiCarePoint
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-7 text-blue-100/80">
               Tell us about your organization. Our platform team will review
@@ -230,7 +230,7 @@ export default function RegisterPage() {
                       maxLength={2000}
                       value={message}
                       onChange={(event) => setMessage(event.target.value)}
-                      placeholder="Briefly describe your organization and how you plan to use PeaceDataCenter..."
+                      placeholder="Briefly describe your organization and how you plan to use AmadiCarePoint..."
                       className="w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-sm leading-6 outline-none transition placeholder:text-slate-400 focus:border-[#2447a8] focus:ring-4 focus:ring-blue-100"
                     />
                     <p className="mt-2 text-right text-xs text-slate-400">
@@ -244,7 +244,7 @@ export default function RegisterPage() {
                     </p>
                     <p className="mt-2 text-sm leading-6 text-slate-600">
                       Your application enters a pending review queue. Approval
-                      and workspace setup are handled by the PeaceDataCenter
+                      and workspace setup are handled by the AmadiCarePoint
                       platform administrator.
                     </p>
                   </div>
@@ -268,7 +268,7 @@ export default function RegisterPage() {
         </section>
 
         <p className="mt-7 text-center text-xs leading-6 text-slate-400">
-          © {new Date().getFullYear()} PeaceDataCenter. Secure organization management.
+          © {new Date().getFullYear()} AmadiCarePoint. Secure organization management.
         </p>
       </div>
     </main>

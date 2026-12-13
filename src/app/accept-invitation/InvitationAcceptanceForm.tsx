@@ -245,7 +245,7 @@ export default function InvitationAcceptanceForm({
                     : "Create your account"}
                 </h1>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  You've been invited to join an organization on PeaceDataCenter.
+                  You've been invited to join an organization on AmadiCarePoint.
                   {invitation.accountExists
                     ? " Use your existing account to accept this invitation."
                     : " Set up your account to get started."}

@@ -37,7 +37,7 @@ async function main() {
       }),
     );
 
-    console.log("SUCCESS: PeaceDataCenter connected to Cloudflare R2.");
+    console.log("SUCCESS: AmadiCarePoint connected to Cloudflare R2.");
     console.log(`Bucket: ${process.env.R2_BUCKET_NAME}`);
   } finally {
     client.destroy();

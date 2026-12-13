@@ -61,7 +61,7 @@ export default function HomePage() {
             </div>
             <div>
               <p className="text-lg font-bold tracking-tight text-[#172f70]">
-                PeaceDataCenter
+                AmadiCarePoint
               </p>
               <p className="text-[11px] font-medium tracking-wide text-slate-500">
                 ORGANIZATION MANAGEMENT
@@ -278,7 +278,7 @@ export default function HomePage() {
             </h2>
             <p className="mt-5 text-base leading-8 text-slate-500">
               Every organization gets its own workspace, with access managed
-              through the PeaceDataCenter platform.
+              through the AmadiCarePoint platform.
             </p>
           </div>
 
@@ -309,7 +309,7 @@ export default function HomePage() {
             Give your team a better way to organize its work.
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-blue-100/80">
-            Request your organization's PeaceDataCenter workspace and take
+            Request your organization's AmadiCarePoint workspace and take
             the first step toward more organized digital operations.
           </p>
           <Link
@@ -325,7 +325,7 @@ export default function HomePage() {
       <footer className="border-t border-slate-100 bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-8 text-sm sm:px-8 md:flex-row md:items-center md:justify-between lg:px-10">
           <div>
-            <p className="font-bold text-[#172f70]">PeaceDataCenter</p>
+            <p className="font-bold text-[#172f70]">AmadiCarePoint</p>
             <p className="mt-1 text-xs text-slate-400">
               Organization Management Platform
             </p>
@@ -339,7 +339,7 @@ export default function HomePage() {
             </Link>
           </div>
           <p className="text-xs text-slate-400">
-            © {new Date().getFullYear()} PeaceDataCenter. All rights reserved.
+            © {new Date().getFullYear()} AmadiCarePoint. All rights reserved.
           </p>
         </div>
       </footer>

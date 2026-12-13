@@ -224,7 +224,7 @@ export default async function PlatformDashboardPage() {
         </section>
 
         <footer className="mt-10 border-t border-slate-200 pt-5 text-xs text-slate-500">
-          PeaceDataCenter Platform Administration
+          AmadiCarePoint Platform Administration
         </footer>
       </div>
     </main>

@@ -3,12 +3,12 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "PeaceDataCenter | Organization Management Platform",
-    template: "%s | PeaceDataCenter",
+    default: "AmadiCarePoint | Organization Management Platform",
+    template: "%s | AmadiCarePoint",
   },
   description:
     "A secure, multi-organization platform for managing client records, digital forms, documents, and support services.",
-  applicationName: "PeaceDataCenter",
+  applicationName: "AmadiCarePoint",
 };
 
 export default function RootLayout({

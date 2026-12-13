@@ -206,7 +206,7 @@ export default function DashboardNavigation({
         </main>
 
         <footer className="border-t border-slate-200 bg-white px-6 py-4 text-xs text-slate-500 lg:px-8">
-          {organizationName} · PeaceDataCenter
+          {organizationName} · AmadiCarePoint
         </footer>
       </div>
     </div>

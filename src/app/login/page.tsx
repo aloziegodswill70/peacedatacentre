@@ -81,7 +81,7 @@ export default function LoginPage() {
             P
           </div>
           <div>
-            <p className="text-xl font-bold tracking-tight">PeaceDataCenter</p>
+            <p className="text-xl font-bold tracking-tight">AmadiCarePoint</p>
             <p className="text-xs text-blue-200">Organization Management Platform</p>
           </div>
         </Link>
@@ -124,7 +124,7 @@ export default function LoginPage() {
         </div>
 
         <p className="relative z-10 text-xs text-blue-200/70">
-          Secure organization management · PeaceDataCenter
+          Secure organization management · AmadiCarePoint
         </p>
       </section>
 
@@ -135,7 +135,7 @@ export default function LoginPage() {
               P
             </div>
             <div>
-              <p className="font-bold text-[#172f70]">PeaceDataCenter</p>
+              <p className="font-bold text-[#172f70]">AmadiCarePoint</p>
               <p className="text-xs text-slate-500">Organization Management Platform</p>
             </div>
           </Link>
@@ -227,7 +227,7 @@ export default function LoginPage() {
                   Signing in...
                 </span>
               ) : (
-                "Sign in to PeaceDataCenter"
+                "Sign in to AmadiCarePoint"
               )}
             </button>
           </form>
@@ -235,7 +235,7 @@ export default function LoginPage() {
           <div className="my-8 border-t border-slate-100" />
 
           <p className="text-center text-sm text-slate-500">
-            Is your organization new to PeaceDataCenter?
+            Is your organization new to AmadiCarePoint?
           </p>
           <Link
             href="/register"
@@ -247,7 +247,7 @@ export default function LoginPage() {
           <p className="mt-10 text-center text-xs leading-6 text-slate-400">
             Access is subject to organization approval and account permissions.
             <br />
-            © {new Date().getFullYear()} PeaceDataCenter
+            © {new Date().getFullYear()} AmadiCarePoint
           </p>
         </div>
       </section>

@@ -802,7 +802,7 @@ export default function StaffManager({
       </section>
 
       <footer className="mt-10 border-t border-slate-200 pt-5 text-xs text-slate-500">
-        {organizationName} · PeaceDataCenter
+        {organizationName} · AmadiCarePoint
       </footer>
     </>
   );
